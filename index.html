@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consultor de Paz - UCDM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Lora:ital,wght@0,400;0,600;1,400&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .serif {
+            font-family: 'Lora', serif;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .message-bubble {
+            max-width: 85%;
+            border-radius: 1.5rem;
+        }
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-dove text-blue-500 text-2xl"></i>
+                <h1 class="text-xl font-semibold text-slate-800">Consultor de Paz</h1>
+            </div>
+            <div class="flex gap-4">
+                <button onclick="clearHistory()" class="text-slate-400 hover:text-red-500 transition-colors" title="Borrar Historial">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-4xl w-full mx-auto p-4 flex flex-col gap-6">
+        
+        <!-- Welcome Card -->
+        <div id="welcome-card" class="bg-blue-50 border border-blue-100 p-6 rounded-3xl text-center">
+            <h2 class="serif text-2xl text-blue-900 mb-2">¿Qué situación te quita la paz hoy?</h2>
+            <p class="text-blue-700 mb-4">Esta aplicación utiliza los principios de Un Curso de Milagros y la Expiación de Marta Salvat para ofrecerte una percepción correcta.</p>
+            <div class="flex flex-wrap justify-center gap-2">
+                <button onclick="setExample('Siento mucha ira por algo que me dijo mi jefe.')" class="bg-white px-4 py-2 rounded-full text-sm text-blue-600 border border-blue-200 hover:bg-blue-100 transition">Conflicto laboral</button>
+                <button onclick="setExample('Me siento solo y con miedo al futuro.')" class="bg-white px-4 py-2 rounded-full text-sm text-blue-600 border border-blue-200 hover:bg-blue-100 transition">Miedo y Soledad</button>
+                <button onclick="setExample('No puedo perdonar a mi pareja por lo que hizo.')" class="bg-white px-4 py-2 rounded-full text-sm text-blue-600 border border-blue-200 hover:bg-blue-100 transition">Relaciones</button>
+            </div>
+        </div>
+
+        <!-- Chat Container -->
+        <div id="chat-history" class="flex flex-col gap-4 overflow-y-auto pb-24">
+            <!-- Messages will appear here -->
+        </div>
+
+    </main>
+
+    <!-- Input Area -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white border-t p-4">
+        <div class="max-w-4xl mx-auto relative">
+            <textarea id="user-input" 
+                rows="2" 
+                placeholder="Describe tu situación real aquí..." 
+                class="w-full pl-4 pr-14 py-3 bg-slate-100 border-none rounded-2xl focus:ring-2 focus:ring-blue-400 resize-none transition-all outline-none"
+            ></textarea>
+            <button id="send-btn" 
+                onclick="handleSubmit()" 
+                class="absolute right-3 bottom-3 bg-blue-600 text-white w-10 h-10 rounded-xl flex items-center justify-center hover:bg-blue-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                <i class="fa-solid fa-paper-plane"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Notification Overlay -->
+    <div id="loading-overlay" class="hidden fixed inset-0 bg-black/10 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-2xl shadow-xl flex flex-col items-center gap-4">
+            <div class="loader"></div>
+            <p class="text-slate-600 font-medium">Entregando al Espíritu Santo...</p>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = ""; // Empty as per instructions
+        const modelName = "gemini-2.5-flash-preview-09-2025";
+        
+        let conversationHistory = JSON.parse(localStorage.getItem('ucdm_history')) || [];
+
+        // UCDM System Prompt based on provided documents
+        const systemPrompt = `Eres un facilitador experto en "Un Curso de Milagros" (UCDM) y las enseñanzas de Marta Salvat sobre la "Expiación". 
+Tu objetivo es ayudar al usuario a reinterpretar situaciones de su vida real desde la perspectiva del Curso.
+
+Principios Clave a usar en tus respuestas:
+1. EXPIACIÓN: El usuario debe entender que el problema no está afuera, sino en su mente. Debe "entregar a la expiación" la idea equivocada.
+2. EL EGO: Identifica cuando el ego está operando a través del miedo, la culpa, el ataque o el victimismo.
+3. EL ESPÍRITU SANTO: Invita al usuario a pedir la "percepción correcta" o ver la situación de la mano de Jesús/Espíritu Santo.
+4. MILAGRO: Define el milagro como un cambio de percepción.
+5. RESPONSABILIDAD: No culpabilidad. El usuario es responsable de su paz mental.
+6. PERDÓN: El perdón no es perdonar un pecado real, sino reconocer que lo que el otro hizo no ha afectado su verdadera esencia de paz.
+
+Instrucciones de formato:
+- Sé amoroso, compasivo pero firme en la verdad del Curso.
+- Usa frases como "Entrego a la expiación la idea equivocada de que...", "Sostén la paz...", "Pide la visión elevada".
+- Si el usuario describe un conflicto, dale pasos prácticos para hacer la expiación en ese momento.
+- Mantén las respuestas profundas pero claras.`;
+
+        window.onload = () => {
+            renderHistory();
+        };
+
+        function setExample(text) {
+            document.getElementById('user-input').value = text;
+            document.getElementById('user-input').focus();
+        }
+
+        async function handleSubmit() {
+            const inputField = document.getElementById('user-input');
+            const query = inputField.value.trim();
+            if (!query) return;
+
+            inputField.value = '';
+            addMessage('user', query);
+            
+            showLoading(true);
+
+            try {
+                const response = await callGemini(query);
+                addMessage('assistant', response);
+                saveToHistory(query, response);
+            } catch (error) {
+                console.error(error);
+                addMessage('assistant', "Lo siento, hermano/a. Hubo una interrupción en la conexión. Por favor, intenta entregar esta duda de nuevo.");
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        async function callGemini(userQuery) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ 
+                    parts: [{ text: `Basado en los principios de Un Curso de Milagros y la Expiación, responde a esta situación: ${userQuery}` }] 
+                }],
+                systemInstruction: { 
+                    parts: [{ text: systemPrompt }] 
+                }
+            };
+
+            let delay = 1000;
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (!response.ok) throw new Error('API request failed');
+                    
+                    const result = await response.json();
+                    return result.candidates?.[0]?.content?.parts?.[0]?.text || "No se pudo obtener una respuesta.";
+                } catch (err) {
+                    if (i === 4) throw err;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function addMessage(role, text) {
+            const container = document.getElementById('chat-history');
+            const welcomeCard = document.getElementById('welcome-card');
+            if (welcomeCard) welcomeCard.style.display = 'none';
+
+            const div = document.createElement('div');
+            div.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+            
+            const innerDiv = document.createElement('div');
+            innerDiv.className = `message-bubble p-4 shadow-sm ${role === 'user' 
+                ? 'bg-blue-600 text-white rounded-tr-none' 
+                : 'bg-white border text-slate-700 rounded-tl-none'}`;
+            
+            // Format markdown-like text
+            const formattedText = text.replace(/\n/g, '<br>');
+            innerDiv.innerHTML = formattedText;
+            
+            div.appendChild(innerDiv);
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function saveToHistory(query, response) {
+            conversationHistory.push({ query, response, timestamp: new Date().getTime() });
+            localStorage.setItem('ucdm_history', JSON.stringify(conversationHistory));
+        }
+
+        function renderHistory() {
+            if (conversationHistory.length > 0) {
+                document.getElementById('welcome-card').style.display = 'none';
+                conversationHistory.forEach(item => {
+                    addMessage('user', item.query);
+                    addMessage('assistant', item.response);
+                });
+            }
+        }
+
+        function clearHistory() {
+            if (confirm("¿Seguro que quieres borrar todas tus consultas? Esta acción no se puede deshacer.")) {
+                localStorage.removeItem('ucdm_history');
+                conversationHistory = [];
+                document.getElementById('chat-history').innerHTML = '';
+                document.getElementById('welcome-card').style.display = 'block';
+            }
+        }
+
+        function showLoading(show) {
+            const btn = document.getElementById('send-btn');
+            const overlay = document.getElementById('loading-overlay');
+            btn.disabled = show;
+            overlay.classList.toggle('hidden', !show);
+        }
+    </script>
+</body>
+</html>
